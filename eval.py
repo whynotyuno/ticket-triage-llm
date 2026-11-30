@@ -4,6 +4,7 @@
 import argparse
 import json
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 
 from dotenv import load_dotenv
 
@@ -20,15 +21,22 @@ by_cat = defaultdict(lambda: [0, 0])
 cat_ok = urg_ok = both_ok = 0
 fails = []
 
-for c in cases:
+def run(c):
     try:
-        r = triage(c["text"])
+        return c, triage(c["text"])
     except Exception as e:            # одна ошибка API не должна ронять весь прогон
         print("ОШИБКА", repr(c["text"][:40]), e)
-        r = {"category": "?", "urgency": "?"}
+        return c, {"category": "?", "urgency": "?"}
+
+
+# запросы идут параллельно (по 5 одновременно), порядок результатов сохраняется
+with ThreadPoolExecutor(max_workers=5) as pool:
+    results = list(pool.map(run, cases))
+
+for c, r in results:
     a, b = r["category"] == c["category"], r["urgency"] == c["urgency"]
     cat_ok += a; urg_ok += b; both_ok += (a and b)
-    for k, store in ((c["tag"], by_tag), (c["category"], by_cat)):
+    for k, store in ((c.get("tag", "normal"), by_tag), (c["category"], by_cat)):
         store[k][0] += a; store[k][1] += 1
     if not (a and b):
         fails.append((c, r))

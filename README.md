@@ -34,6 +34,14 @@ python eval.py              # реальные вызовы API
 uvicorn app:app --reload    # http://127.0.0.1:8000/docs
 ```
 
+## Запуск в Docker
+```
+docker build -t ticket-triage .
+docker run --env-file .env -p 8000:8000 ticket-triage
+```
+Проверка: http://localhost:8000/health -> `{"status":"ok"}`. Ключ передаётся через `--env-file`, в образ не попадает (`.env` в `.dockerignore`).
+Лог SQLite внутри контейнера пропадает при его удалении; для постоянного хранения нужен volume или PostgreSQL.
+
 ## Сценарий в n8n
 1. **Webhook** (или Telegram Trigger): принимает текст обращения.
 2. **HTTP Request**: POST `http://localhost:8000/triage`, заголовок `X-Token: <WEBHOOK_TOKEN>`, тело `{"text": "{{ $json.text }}"}`.
@@ -42,7 +50,11 @@ uvicorn app:app --reload    # http://127.0.0.1:8000/docs
 4. Ветка «да»: уведомление в Telegram дежурному. Ветка «нет»: строка в Google Sheets с черновиком ответа.
 
 ## Результаты
-Категория: 40/42 (95%)   Срочность: 35/42 (83%)   Обе верно: 33/42
+<<<<<<< HEAD
+Категория: 11/12   Срочность: 11/12
+=======
+Заполните после запуска: точность `eval.py`: категория _/42, срочность _/42. Скриншот сценария n8n положите в `docs/`.
+>>>>>>> 91afd07 (Expand eval set to 42 tickets, per-class report)
 
 ## Идеи развития
 PostgreSQL вместо SQLite, Redis-кэш для одинаковых обращений, RAG по базе знаний для черновиков ответа.

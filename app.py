@@ -19,6 +19,12 @@ class Ticket(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
 
 
+@app.get("/health")
+def health():
+    """Проверка, что сервис жив (используют Docker, мониторинг, n8n)."""
+    return {"status": "ok"}
+
+
 @app.post("/triage")
 def triage_endpoint(t: Ticket, x_token: str = Header(default="")):
     if x_token != os.getenv("WEBHOOK_TOKEN", "__unset__"):
