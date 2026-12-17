@@ -1,0 +1,45 @@
+x-app: &app
+  build: .
+  env_file: .env                      # ANTHROPIC_API_KEY, WEBHOOK_TOKEN, MODEL
+  environment:
+    DATABASE_URL: postgresql+asyncpg://triage:triage@postgres:5432/triage
+    REDIS_URL: redis://redis:6379/0
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+
+services:
+  postgres:
+    image: postgres:16
+    environment: {POSTGRES_USER: triage, POSTGRES_PASSWORD: triage, POSTGRES_DB: triage}
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U triage"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  api:
+    <<: *app
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports: ["8000:8000"]
+
+  worker:
+    <<: *app
+    # очередь llm: долгие вызовы модели; concurrency = сколько запросов к API идёт параллельно
+    command: celery -A app.celery_app worker -Q llm -c 4 -l info
+    depends_on:
+      api: {condition: service_started}
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+volumes:
+  pgdata:

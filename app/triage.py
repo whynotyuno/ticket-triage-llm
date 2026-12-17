@@ -1,7 +1,7 @@
 """Разбор обращения клиента: категория, срочность, поля, черновик ответа (structured output)."""
 import os
 
-from redact import redact
+from app.redact import redact
 
 MODEL = os.getenv("MODEL", "claude-sonnet-5-5")
 MAX_LEN = 2000
@@ -41,9 +41,9 @@ FALLBACK = {"category": "other", "urgency": "medium", "summary": "Не удал�
             "order_id": None, "needs_human": True, "draft_reply": ""}
 
 
-def _default_client():
+def _default_client(max_retries: int = 3):
     import anthropic  # ключ берётся из ANTHROPIC_API_KEY
-    return anthropic.Anthropic(max_retries=3)  # повторы при 429/5xx
+    return anthropic.Anthropic(max_retries=max_retries)  # повторы при 429/5xx (в воркере 0: ретраит Celery)
 
 
 def _validate(data: dict) -> dict:
