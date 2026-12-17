@@ -1,10 +1,10 @@
 import os
-import sys
 from types import SimpleNamespace as NS
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-from redact import redact
-import triage as tr
+import pytest
+
+import app.triage as tr
+from app.redact import redact
 
 
 def test_redact():
@@ -46,8 +46,14 @@ def test_empty_rejected():
     raise AssertionError("ожидали ValueError")
 
 
-if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_"):
-            fn()
-            print("OK", name)
+DATA = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "tickets.json")
+
+
+@pytest.mark.skipif(not os.path.exists(DATA), reason="data/tickets.json не добавлен в репозиторий")
+def test_dataset_valid():
+    import json
+    data = json.load(open(DATA, encoding="utf-8"))
+    assert 30 <= len(data) <= 50
+    for d in data:
+        assert d["category"] in tr.CATEGORIES and d["urgency"] in tr.URGENCY and d["text"].strip()
+

@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 
 load_dotenv()
-from triage import triage  # noqa: E402
+from app.triage import triage  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--limit", type=int, default=None)
@@ -22,11 +22,13 @@ cat_ok = urg_ok = both_ok = 0
 fails = []
 
 def run(c):
-    try:
-        return c, triage(c["text"])
-    except Exception as e:            # одна ошибка API не должна ронять весь прогон
-        print("ОШИБКА", repr(c["text"][:40]), e)
-        return c, {"category": "?", "urgency": "?"}
+    for attempt in range(3):
+        try:
+            return c, triage(c["text"])
+        except Exception as e:
+            print("ОШИБКА API", repr(c["text"][:40]), e)
+            time.sleep(2 ** attempt)
+    return c, None
 
 
 # запросы идут параллельно (по 5 одновременно), порядок результатов сохраняется
@@ -47,4 +49,5 @@ print("\nТочность категории по классам:", {k: f"{v[0]}
 print("Точность категории по типам обращений:", {k: f"{v[0]}/{v[1]}" for k, v in sorted(by_tag.items())})
 print(f"\n--- Ошибки ({len(fails)}) ---")
 for c, r in fails:
-    print(f"* {c['text'][:70]!r}\n    модель: {r['category']}/{r['urgency']}   разметка: {c['category']}/{c['urgency']}   [{c['tag']}]")
+    print(f"* {c['text'][:70]!r}\n    модель: {r['category']}/{r['urgency']}   "
+          f"разметка: {c['category']}/{c['urgency']}   [{c['tag']}]")
