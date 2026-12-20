@@ -65,5 +65,5 @@ print(f"\n--- Ошибки ({len(fails)}) ---")
 for c, r in fails:
     print(
         f"* {c['text'][:70]!r}\n    модель: {r['category']}/{r['urgency']}   "
-        f"разметка: {c['category']}/{c['urgency']}   [{c['tag']}]"
+        f"разметка: {c['category']}/{c['urgency']}   [{c.get('tag', 'normal')}]"
     )

@@ -13,7 +13,7 @@ from app.config import get_settings
 from app.models import Ticket
 from app.schemas import SyncTicket, TicketCreated, TicketIn, TicketOut
 from app.tasks import enqueue_ticket
-from app.triage import triage
+from app.triage import FALLBACK, triage
 
 log = logging.getLogger("triage")
 
@@ -40,7 +40,7 @@ async def get_session(request: Request):
 def require_token(x_token: str = Header(default="")) -> None:
     expected = get_settings().webhook_token
     # пустой токен в настройках = сервис не сконфигурирован, пускать нельзя никого
-    if not expected or not secrets.compare_digest(x_token, expected):
+    if not expected or not secrets.compare_digest(x_token.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="bad token")
 
 
@@ -93,4 +93,10 @@ async def stats(days: int = Query(30, ge=1, le=365), session: AsyncSession = Dep
 @app.post("/triage", dependencies=[Depends(require_token)])
 async def triage_sync(t: SyncTicket):
     """Старый синхронный эндпоинт для n8n: без БД, ответ сразу (блокирующий вызов уходит в поток)."""
-    return await asyncio.to_thread(triage, t.text)
+    if not t.text.strip():  # min_length пропускает "   ": 422 вместо 500
+        raise HTTPException(status_code=422, detail="empty ticket text")
+    try:
+        return await asyncio.to_thread(triage, t.text)
+    except Exception:  # API недоступен и т.п.: обращение не должно потеряться, отдаём человеку
+        log.exception("sync triage failed, returning fallback for human review")
+        return dict(FALLBACK)

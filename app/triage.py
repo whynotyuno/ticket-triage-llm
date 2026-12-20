@@ -1,5 +1,6 @@
 """Разбор обращения клиента: категория, срочность, поля, черновик ответа (structured output)."""
 import os
+import re
 
 from app.redact import redact
 
@@ -41,6 +42,14 @@ FALLBACK = {"category": "other", "urgency": "medium", "summary": "Не удал�
             "order_id": None, "needs_human": True, "draft_reply": ""}
 
 
+_TICKET_TAG = re.compile(r"<\s*(/?)\s*ticket[^>]*>", re.I)
+
+
+def _neutralize(text: str) -> str:
+    """Клиент не должен «закрыть» тег <ticket> и выйти из блока данных."""
+    return _TICKET_TAG.sub(r"[\1ticket]", text)
+
+
 def _default_client(max_retries: int = 3):
     import anthropic  # ключ берётся из ANTHROPIC_API_KEY
     return anthropic.Anthropic(max_retries=max_retries)  # повторы при 429/5xx (в воркере 0: ретраит Celery)
@@ -59,7 +68,7 @@ def triage(text: str, client=None) -> dict:
     text = (text or "").strip()
     if not text:
         raise ValueError("Пустое обращение")
-    safe_text = redact(text[:MAX_LEN])  # обрезаем и маскируем персональные данные
+    safe_text = _neutralize(redact(text))[:MAX_LEN]  # маскируем, убираем теги, и только потом обрезаем
     client = client or _default_client()
     resp = client.messages.create(
         model=MODEL, max_tokens=700, system=SYSTEM, tools=[TOOL],

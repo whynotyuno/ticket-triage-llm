@@ -15,7 +15,7 @@ async def create_or_get(session: AsyncSession, external_id: str, raw_text: str) 
     Гонка двух одинаковых POST решается уникальным индексом, а не проверкой «сначала SELECT»."""
     stmt = (
         pg_insert(Ticket)
-        .values(external_id=external_id, text=redact(raw_text[:MAX_LEN]))
+        .values(external_id=external_id, text=redact(raw_text)[:MAX_LEN])
         .on_conflict_do_nothing(index_elements=["external_id"])
         .returning(Ticket.id)
     )

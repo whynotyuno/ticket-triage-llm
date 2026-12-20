@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main
+from app.triage import MAX_LEN
 from tests.conftest import sql
 
 H = {"X-Token": "test-token"}
@@ -97,6 +98,30 @@ def test_sync_triage_endpoint(client, monkeypatch):
     r = client.post("/triage", headers=H, json={"text": "спасибо"})
     assert r.status_code == 200 and r.json()["category"] == "other"
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_non_ascii_token_is_401_not_500(client):
+    r = client.post("/triage", headers={"X-Token": "пароль".encode()}, json={"text": "t"})
+    assert r.status_code == 401
+
+
+def test_sync_triage_whitespace_is_422(client):
+    assert client.post("/triage", headers=H, json={"text": "   "}).status_code == 422
+
+
+def test_sync_triage_failure_returns_fallback(client, monkeypatch):
+    def boom(text):
+        raise RuntimeError("API down")
+    monkeypatch.setattr(main, "triage", boom)
+    r = client.post("/triage", headers=H, json={"text": "где заказ?"})
+    assert r.status_code == 200 and r.json()["needs_human"] is True
+
+
+def test_pii_on_truncation_boundary_is_masked(client, enqueued):
+    text = "x" * (MAX_LEN - 5) + " ivan@mail.ru"       # email пересекает границу обрезки
+    client.post("/tickets", headers=H, json={"external_id": "edge", "text": text})
+    stored = sql("SELECT text FROM tickets")[0]["text"]
+    assert "ivan" not in stored and "mail.ru" not in stored
 
 
 def test_categories_work_when_redis_is_down(client):
